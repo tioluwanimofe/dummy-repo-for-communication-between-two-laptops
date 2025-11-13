@@ -1,0 +1,84 @@
+// 6-digit 7-seg driver for "WELCOM"
+// Author: ChatGPT (example)
+// Bit order: seg[6:0] = {a,b,c,d,e,f,g}
+// Set COMMON_ANODE = 1 if your displays are common-anode (digit enable active low, segments active low)
+
+module welcome_6seg #
+(
+    parameter COMMON_ANODE = 0,    // 0 = common-cathode, 1 = common-anode
+    parameter CLK_DIV = 50000      // adjust to set multiplex refresh speed (higher = slower)
+)
+(
+    input  wire clk,
+    input  wire rst_n,             // active-low reset
+    output reg  [6:0] seg,         // segment outputs {a,b,c,d,e,f,g}
+    output reg  [5:0] digit_en     // digit enable lines for 6 digits (one-hot)
+);
+
+    //========================================================================
+    // Character ROM (6 chars: W E L C O M)
+    // Use {a,b,c,d,e,f,g} bit order
+    //========================================================================
+    localparam [6:0] CH0 = 7'b0111110; // W (approx)
+    localparam [6:0] CH1 = 7'b1001111; // E
+    localparam [6:0] CH2 = 7'b0001110; // L
+    localparam [6:0] CH3 = 7'b1001110; // C
+    localparam [6:0] CH4 = 7'b1111110; // O
+    localparam [6:0] CH5 = 7'b1110110; // M (approx)
+
+    reg [6:0] char_rom [0:5];
+    initial begin
+        char_rom[0] = CH0;
+        char_rom[1] = CH1;
+        char_rom[2] = CH2;
+        char_rom[3] = CH3;
+        char_rom[4] = CH4;
+        char_rom[5] = CH5;
+    end
+
+    //========================================================================
+    // Multiplexing counter
+    //========================================================================
+    reg [31:0] clk_div;
+    reg [2:0]  active_idx; // 0..5
+
+    always @(posedge clk or negedge rst_n) begin
+        if (!rst_n) begin
+            clk_div <= 0;
+            active_idx <= 0;
+        end else begin
+            if (clk_div >= CLK_DIV - 1) begin
+                clk_div <= 0;
+                if (active_idx == 5) active_idx <= 0;
+                else active_idx <= active_idx + 1;
+            end else begin
+                clk_div <= clk_div + 1;
+            end
+        end
+    end
+
+    //========================================================================
+    // Drive segments and digit enables
+    //========================================================================
+    always @(*) begin
+        seg = char_rom[active_idx];
+
+        // one-hot digit enables: active high for common-cathode by default
+        case (active_idx)
+            3'd0: digit_en = 6'b000001;
+            3'd1: digit_en = 6'b000010;
+            3'd2: digit_en = 6'b000100;
+            3'd3: digit_en = 6'b001000;
+            3'd4: digit_en = 6'b010000;
+            3'd5: digit_en = 6'b100000;
+            default: digit_en = 6'b000000;
+        endcase
+
+        // invert outputs if common-anode (active low)
+        if (COMMON_ANODE) begin
+            seg = ~seg;
+            digit_en = ~digit_en;
+        end
+    end
+
+endmodule
